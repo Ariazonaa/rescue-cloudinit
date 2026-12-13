@@ -166,6 +166,10 @@ tools/embed-recipe.sh                          updates the embedded copy
 If you change something under `recipe/`, run `tools/embed-recipe.sh` so
 `build-on-linux.sh` gets the change too. CI checks this with `--check`.
 
+## Contributing
+
+Issues and pull requests are welcome. If you use AI, please read [AI_POLICY.md](AI_POLICY.md) first.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). This only covers the scripts here; SystemRescue has
