@@ -1,0 +1,25 @@
+name: release
+
+# Attaches the standalone builder to every published release, so the download
+# link in the README always works.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: attach build-on-linux.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          bash tools/embed-recipe.sh --check
+          sha256sum build-on-linux.sh > build-on-linux.sh.sha256
+          gh release upload "$TAG" build-on-linux.sh build-on-linux.sh.sha256 --clobber

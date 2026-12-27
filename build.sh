@@ -4,12 +4,12 @@
 #
 #   ./build.sh [source.iso] [output.iso]
 #
-# Defaults: source = systemrescue-13.02-amd64.iso
-#           output = systemrescue-13.02-amd64-cloudinit.iso
+# Defaults: source = systemrescue-13.04-amd64.iso
+#           output = systemrescue-13.04-amd64-cloudinit.iso
 set -euo pipefail
 cd "$(dirname "$0")"
 
-SRC="${1:-systemrescue-13.02-amd64.iso}"
+SRC="${1:-systemrescue-13.04-amd64.iso}"
 OUT="${2:-${SRC%.iso}-cloudinit.iso}"
 RECIPE="recipe"
 MASK="systemd.mask=NetworkManager-wait-online.service"

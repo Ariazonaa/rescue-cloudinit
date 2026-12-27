@@ -1,9 +1,45 @@
 # rescue-cloudinit
 
-SystemRescue has no cloud-init. This repo adds the one part of it I care about
-for a rescue system: on boot it reads the SSH keys and IP config from the
-Proxmox cloud-init drive (or a cloud metadata service), so the box is reachable
-over SSH right away. No typing `nmcli` commands into a noVNC console.
+[![boot test](https://github.com/Ariazonaa/rescue-cloudinit/actions/workflows/boot.yml/badge.svg)](https://github.com/Ariazonaa/rescue-cloudinit/actions/workflows/boot.yml)
+[![Release](https://img.shields.io/github/v/release/Ariazonaa/rescue-cloudinit)](https://github.com/Ariazonaa/rescue-cloudinit/releases/latest)
+
+A rescue ISO for Proxmox VMs that you can reach over SSH right after boot.
+
+[SystemRescue](https://www.system-rescue.org/) has no cloud-init. This repo adds
+the one part of it I care about for a rescue system: on boot it reads the SSH
+keys and IP config from the Proxmox cloud-init drive (or a cloud metadata
+service). No typing `nmcli` commands into a noVNC console.
+
+![Console after boot: installed SSH keys, IPv4 and IPv6 address, and the scripts in /root](docs/console.png)
+
+## Quick start
+
+On the Proxmox host, as root:
+
+```bash
+curl -fLO https://github.com/Ariazonaa/rescue-cloudinit/releases/latest/download/build-on-linux.sh
+bash build-on-linux.sh
+```
+
+This downloads the official SystemRescue ISO (1.3 GB), checks its SHA-256, adds
+the scripts and puts `systemrescue-13.04-amd64-cloudinit.iso` into the ISO
+storage. Then boot a broken VM from it, here VM 100:
+
+```bash
+qm config 100 | grep ^boot                             # note the old boot order
+qm set 100 --ide2 local-lvm:cloudinit                  # only if the VM has no cloud-init drive yet
+qm set 100 --sshkeys ~/.ssh/id_ed25519.pub
+qm set 100 --ipconfig0 ip=10.10.0.50/24,gw=10.10.0.1
+qm set 100 --ide0 local:iso/systemrescue-13.04-amd64-cloudinit.iso,media=cdrom
+qm set 100 --boot order=ide0
+qm stop 100; qm start 100
+```
+
+`--sshkeys` replaces the keys that are already set for the VM. Leave the
+`--sshkeys` and `--ipconfig0` lines out if the VM already has the right values.
+
+After a minute `ssh root@10.10.0.50` works. When you're done, set the boot order
+back and remove the ISO (`--ide0 none,media=cdrom`).
 
 Proxmox VE is the main target. The metadata code also knows Hetzner,
 DigitalOcean, AWS, OpenStack, Vultr, Oracle, Azure and GCP.
@@ -27,6 +63,14 @@ service) and applies it.
 6. IPs and key fingerprints are printed on the console and put into `/etc/motd`.
 
 Everything is logged to `/var/log/rescue-cloudinit.log`.
+
+What it doesn't do:
+
+- Bonds, bridges and VLANs from the config are not set up, only plain network
+  cards.
+- Each card gets one static IPv4 and one static IPv6 address. Further addresses
+  are ignored.
+- Nothing else from cloud-init is run: no users, packages or `runcmd`.
 
 ## Tools in /root
 
@@ -55,7 +99,7 @@ You need Linux for this (a VPS, the Proxmox host, WSL). Windows has neither
 `sysrescue-customize` nor `xorriso`.
 
 ```bash
-./build.sh                          # systemrescue-13.02-amd64.iso -> ...-cloudinit.iso
+./build.sh                          # systemrescue-13.04-amd64.iso -> ...-cloudinit.iso
 ./build.sh source.iso output.iso
 ```
 
@@ -71,26 +115,14 @@ sudo bash build-on-linux.sh /path/to/source.iso
 ```
 
 It installs xorriso if needed and copies the result into the Proxmox ISO
-storage.
-
-I don't publish a built ISO. Build it from the official SystemRescue image.
-
-## Using it on Proxmox
-
-Set the SSH key and IP in the VM's Cloud-Init tab (or with `qm`), attach the ISO
-and boot from it:
+storage. The SHA-256 of the official ISO is checked, unless you pass your own
+file. For another SystemRescue version:
 
 ```bash
-qm set <id> --ide2 local-lvm:cloudinit                 # only if the VM has no cloud-init drive yet
-qm set <id> --sshkeys ~/.ssh/id_ed25519.pub
-qm set <id> --ipconfig0 ip=10.10.0.50/24,gw=10.10.0.1
-qm set <id> --ide0 local:iso/systemrescue-13.02-amd64-cloudinit.iso,media=cdrom
-qm set <id> --boot order=ide0
-qm start <id>
+sudo SYSRESCUE_VERSION=13.03 bash build-on-linux.sh
 ```
 
-After a minute `ssh root@10.10.0.50` works. When you're done, set the boot order
-back and remove the ISO (`--ide0 none,media=cdrom`).
+I don't publish a built ISO. Build it from the official SystemRescue image.
 
 ## Fallback key
 
@@ -148,9 +180,10 @@ Keep in mind:
 - The builders also change the boot menu colours to black/red. Remove the
   colour `sed` lines in `build.sh` and `build-on-linux.sh` if you prefer the
   default look.
-- Tested with SystemRescue 13.02. The recipe doesn't depend on the version, but
-  the boot menu patches assume the stock menu files, so check them after a
-  major upgrade.
+- Tested with SystemRescue 13.04. Every change is built and booted in a VM on
+  GitHub, with BIOS and UEFI, and logged into over SSH with the key and address
+  from a cloud-init drive. Once a week the same runs with the newest
+  SystemRescue.
 
 ## Repo layout
 
@@ -161,6 +194,8 @@ recipe/iso_add/root-tools/*.sh                 the /root scripts
 build.sh                                       builds the ISO from recipe/
 build-on-linux.sh                              standalone builder with the recipe embedded
 tools/embed-recipe.sh                          updates the embedded copy
+tools/test-autorun.sh                          tests for the network config parser
+tools/boot-test.sh                             boots a built ISO in QEMU and checks it
 ```
 
 If you change something under `recipe/`, run `tools/embed-recipe.sh` so

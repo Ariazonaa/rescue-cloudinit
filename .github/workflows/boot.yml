@@ -1,0 +1,82 @@
+name: boot test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 2"     # weekly, against the newest SystemRescue
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SystemRescue version (empty = the one in build-on-linux.sh)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    env:
+      INPUT_VERSION: ${{ inputs.version }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: pick the SystemRescue version
+        id: v
+        run: |
+          v="$INPUT_VERSION"
+          if [ "$EVENT" = schedule ]; then
+            v="$(curl -fsSL --retry 3 https://www.system-rescue.org/Download/ \
+                 | grep -oE 'systemrescue-[0-9]+\.[0-9]+-amd64\.iso' | head -1 | grep -oE '[0-9]+\.[0-9]+')"
+          fi
+          [ -n "$v" ] || v="$(sed -n 's/^DEFAULT_VER=//p' build-on-linux.sh)"
+          [[ "$v" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "bad version: $v"; exit 1; }
+          echo "version=$v" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: /tmp/systemrescue-${{ steps.v.outputs.version }}-amd64.iso
+          key: systemrescue-${{ steps.v.outputs.version }}
+
+      - name: install QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 ovmf xorriso socat imagemagick >/dev/null
+          sudo chmod 666 /dev/kvm
+
+      - name: build the ISO
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          FIRMWARE: ${{ matrix.firmware }}
+        run: |
+          sudo SYSRESCUE_VERSION="$VERSION" bash build-on-linux.sh 2>&1 | tee build.log
+          if grep -F '[!!]' build.log; then exit 1; fi
+          iso="/tmp/systemrescue-$VERSION-amd64-cloudinit.iso"
+          # the UEFI job boots the result of the other builder, so both are covered
+          if [ "$FIRMWARE" = uefi ]; then
+            sudo rm "$iso"
+            sudo ./build.sh "/tmp/systemrescue-$VERSION-amd64.iso" "$iso"
+          fi
+          echo "ISO=$iso" >> "$GITHUB_ENV"
+
+      - name: boot it
+        run: bash tools/boot-test.sh "$ISO" "${{ matrix.firmware }}" out
+
+      - name: convert the screenshot
+        if: always()
+        run: if [ -f out/console.ppm ]; then convert out/console.ppm out/console.png && rm out/console.ppm; fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: boot-${{ matrix.firmware }}
+          path: out/
+          if-no-files-found: ignore

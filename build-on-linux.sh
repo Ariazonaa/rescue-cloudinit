@@ -7,8 +7,11 @@
 #     sudo bash build-on-linux.sh [source.iso] [output.iso]
 #
 # No source given -> looks for systemrescue-<VER>-amd64.iso in the Proxmox ISO storage,
-# and if none is found downloads SystemRescue 13.02. The finished ISO is put
+# and if none is found downloads it. Both are checked against the SHA-256 of the
+# official image; a source.iso you pass yourself is not. The finished ISO is put
 # next to the source and, if a Proxmox ISO storage exists, copied there too.
+#
+# Another SystemRescue version:  sudo SYSRESCUE_VERSION=13.03 bash build-on-linux.sh
 #
 # The whole recipe (autorun, sysrescue.d, root-tools) is embedded as a base64
 # tarball. Boot configs are patched: mask NetworkManager-wait-online (fast boot)
@@ -16,7 +19,9 @@
 # ===========================================================================
 set -euo pipefail
 
-VER=13.02
+DEFAULT_VER=13.04
+DEFAULT_SHA256=0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938
+VER="${SYSRESCUE_VERSION:-$DEFAULT_VER}"
 DL="https://downloads.sourceforge.net/project/systemrescuecd/sysresccd-x86/${VER}/systemrescue-${VER}-amd64.iso"
 ISO_DIRS=(/var/lib/vz/template/iso /mnt/pve/*/template/iso)
 MASK="systemd.mask=NetworkManager-wait-online.service"
@@ -32,18 +37,33 @@ if ! command -v xorriso >/dev/null 2>&1; then
     else echo "no known package manager -- install xorriso manually"; exit 1; fi
 fi
 
+# the checksum of the default version is built in, others come from the download server
+expected_sha256() {
+    if [ "$VER" = "$DEFAULT_VER" ]; then echo "$DEFAULT_SHA256"
+    else curl -fsSL --retry 3 "$DL.sha256" | grep -oiE '^[0-9a-f]{64}'; fi
+}
+sha_ok() { echo "$SHA256  $1" | sha256sum -c --status -; }
+
 SRC="${1:-}"
 if [ -z "$SRC" ]; then
+    SHA256="$(expected_sha256)" || { echo "no checksum found for SystemRescue $VER"; exit 1; }
     for d in "${ISO_DIRS[@]}"; do
         [ -f "$d/systemrescue-${VER}-amd64.iso" ] && { SRC="$d/systemrescue-${VER}-amd64.iso"; break; }
     done
 fi
 if [ -z "$SRC" ]; then
     SRC="/tmp/systemrescue-${VER}-amd64.iso"
+fi
+if [ -z "${1:-}" ] && [ ! -f "$SRC" ]; then
     echo ">> no source ISO found -- downloading ${VER} ..."
-    curl -fL --retry 3 -o "$SRC" "$DL"
+    curl -fL --retry 3 -o "$SRC.part" "$DL"
+    mv "$SRC.part" "$SRC"
 fi
 [ -f "$SRC" ] || { echo "source ISO not found: $SRC"; exit 1; }
+if [ -z "${1:-}" ]; then
+    sha_ok "$SRC" || { echo "checksum mismatch: $SRC is damaged or not the official ISO -- delete it and try again"; exit 1; }
+    echo ">> checksum ok"
+fi
 OUT="${2:-${SRC%.iso}-cloudinit.iso}"
 echo ">> source : $SRC"
 echo ">> output : $OUT"
@@ -356,6 +376,8 @@ grep -q 'menu_color_highlight=black/red' "$WORK/_g" 2>/dev/null && echo "   [ok]
 
 for d in "${ISO_DIRS[@]}"; do
     if [ -d "$d" ] && [ -w "$d" ]; then
+        # nothing to copy if the source was already there
+        [ "$OUT" -ef "$d/$(basename "$OUT")" ] && break
         cp -f "$OUT" "$d/" && echo ">> copied to Proxmox ISO storage: $d/$(basename "$OUT")"
         break
     fi

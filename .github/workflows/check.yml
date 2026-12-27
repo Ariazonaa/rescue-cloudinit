@@ -11,12 +11,12 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: shellcheck
         run: |
           shellcheck -S warning build.sh build-on-linux.sh tools/embed-recipe.sh \
-            tools/test-autorun.sh recipe/iso_add/autorun/autorun recipe/iso_add/root-tools/*.sh
+            tools/test-autorun.sh tools/boot-test.sh recipe/iso_add/autorun/autorun recipe/iso_add/root-tools/*.sh
 
       - name: autorun network tests
         run: bash tools/test-autorun.sh
