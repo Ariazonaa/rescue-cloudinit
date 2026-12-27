@@ -98,6 +98,7 @@ check "password login off for root"  "sshd -T | grep -qiE '^permitrootlogin (pro
 check "scripts in /root"             "[ -x /root/rescue-menu.sh ] && [ -x /root/vmcheck.sh ]"
 check "wait-online masked"           "grep -q systemd.mask=NetworkManager-wait-online.service /proc/cmdline"
 check "summary in /etc/motd"         "grep -q '$IP4' /etc/motd"
+check "summary on the login screen"  "grep -q '$IP4' /etc/issue"
 check "no warnings in the log"       "! grep -q WARN /var/log/rescue-cloudinit.log"
 [ "$FW" = uefi ] && check "booted with UEFI" "[ -d /sys/firmware/efi ]"
 

@@ -321,7 +321,7 @@ if command -v systemctl >/dev/null 2>&1; then
 fi
 
 # --------------------------------------------------------------------------
-# 7) summary -- on the console and in the SSH login banner
+# 7) summary -- on the console login screen and in the SSH login banner
 # --------------------------------------------------------------------------
 SUM="$(mktemp)"
 {
@@ -348,6 +348,8 @@ SUM="$(mktemp)"
 } > "$SUM"
 cat "$SUM"
 cp "$SUM" /etc/motd 2>/dev/null
+# the login screen clears the console, so show the summary there as well
+{ echo; cat "$SUM"; echo; } >> /etc/issue
 
 rm -f "$KTMP" "$NETJSON" "$NETCFG" "$NETPARSE" "$SUM"
 exit 0

@@ -60,7 +60,8 @@ service) and applies it.
 4. Static IPv4 and IPv6 addresses from the config (Proxmox `ip=` and `ip6=`)
    are applied with `nmcli`. Netplan v1/v2 and OpenStack JSON are understood.
 5. sshd is started with key-only root login.
-6. IPs and key fingerprints are printed on the console and put into `/etc/motd`.
+6. IPs and key fingerprints are shown on the console login screen and after an
+   SSH login.
 
 Everything is logged to `/var/log/rescue-cloudinit.log`.
 
