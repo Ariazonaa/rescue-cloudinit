@@ -22,7 +22,9 @@ set -euo pipefail
 DEFAULT_VER=13.04
 DEFAULT_SHA256=0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938
 VER="${SYSRESCUE_VERSION:-$DEFAULT_VER}"
-DL="https://downloads.sourceforge.net/project/systemrescuecd/sysresccd-x86/${VER}/systemrescue-${VER}-amd64.iso"
+# the official server is much faster but only keeps recent versions; SourceForge has all
+DL=("https://fastly-cdn.system-rescue.org/releases/${VER}/systemrescue-${VER}-amd64.iso"
+    "https://downloads.sourceforge.net/project/systemrescuecd/sysresccd-x86/${VER}/systemrescue-${VER}-amd64.iso")
 ISO_DIRS=(/var/lib/vz/template/iso /mnt/pve/*/template/iso)
 MASK="systemd.mask=NetworkManager-wait-online.service"
 
@@ -37,10 +39,15 @@ if ! command -v xorriso >/dev/null 2>&1; then
     else echo "no known package manager -- install xorriso manually"; exit 1; fi
 fi
 
+download() {   # suffix, target; tries the servers in order
+    local u
+    for u in "${DL[@]}"; do curl -fL --retry 3 --connect-timeout 15 -o "$2" "$u$1" && return 0; done
+    return 1
+}
 # the checksum of the default version is built in, others come from the download server
 expected_sha256() {
     if [ "$VER" = "$DEFAULT_VER" ]; then echo "$DEFAULT_SHA256"
-    else curl -fsSL --retry 3 "$DL.sha256" | grep -oiE '^[0-9a-f]{64}'; fi
+    else download .sha256 - 2>/dev/null | grep -oiE '^[0-9a-f]{64}'; fi
 }
 sha_ok() { echo "$SHA256  $1" | sha256sum -c --status -; }
 
@@ -56,7 +63,7 @@ if [ -z "$SRC" ]; then
 fi
 if [ -z "${1:-}" ] && [ ! -f "$SRC" ]; then
     echo ">> no source ISO found -- downloading ${VER} ..."
-    curl -fL --retry 3 -o "$SRC.part" "$DL"
+    download "" "$SRC.part" || { echo "download failed"; exit 1; }
     mv "$SRC.part" "$SRC"
 fi
 [ -f "$SRC" ] || { echo "source ISO not found: $SRC"; exit 1; }

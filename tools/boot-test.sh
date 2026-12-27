@@ -54,7 +54,7 @@ xorriso -as mkisofs -quiet -V cidata -J -r -o "$W/cidata.iso" "$W/ci"
 fw=()
 if [ "$FW" = uefi ]; then
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$W/vars.fd"
-    fw=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+    fw=(-drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd"
         -drive "if=pflash,format=raw,file=$W/vars.fd")
 fi
 accel=tcg; [ -w /dev/kvm ] && accel=kvm
